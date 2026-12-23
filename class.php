@@ -1914,12 +1914,28 @@ class Resources{
     /////////////////////////////////////////
     public function readResource(){
         if (isset($_GET['source'])=='home'){
-            echo '<a href="?page=home" class="btn btn-secondary btn-icon-split">
+            echo '<a href="?page=viewAllResources" onclick="return resourceGoBack(this);" class="btn btn-secondary btn-icon-split">
                                         <span class="icon text-white-50">
                                             <i class="fas fa-arrow-left"></i>
                                         </span>
                                         <span class="text">Go back</span>
                                     </a>';
+            ?>
+            <script>
+            function resourceGoBack(btn) {
+                if (window.history.length > 1) {
+                    window.history.back();
+                    return false;
+                }
+                var ref = document.referrer;
+                if (ref && ref.indexOf(window.location.origin) === 0 && ref !== window.location.href) {
+                    window.location.href = ref;
+                    return false;
+                }
+                return true;
+            }
+            </script>
+            <?php
         }
         ?>
         <style>
