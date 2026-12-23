@@ -906,7 +906,7 @@ function previewBanner(){
 function getAllResources(){
     global $pdo;
     try {
-        $query = "select * from `Resources`";
+        $query = "select * from `Resources` order by `rid` desc";
         $stmt = $pdo->prepare($query);
         $stmt->execute();
         $row   = $stmt->fetchAll(PDO::FETCH_ASSOC);
