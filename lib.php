@@ -11,10 +11,41 @@
 include "config.php";
 global $pdo;
 
+// Web requests need the session so the access checks below can see who is logged in.
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+/*****************************************
+ * ACCESS CONTROL for actions posted to lib.php
+ * lib.php is reachable directly over HTTP, so every state-changing action
+ * must check the session itself instead of relying on index.php's page checks.
+ * ****************************************
+ */
+/** True when a user is logged in and has finished any forced password change. */
+function isLoggedIn(){
+    return isset($_SESSION['currentSession']) && $_SESSION['currentSession'] == 1
+        && !empty($_SESSION['userid'])
+        && empty($_SESSION['must_change_password']);
+}
+/** True for a logged-in admin. Uses the real role, not the "Preview as" role. */
+function isAdminUser(){
+    return isLoggedIn() && isset($_SESSION['role']) && $_SESSION['role'] == 1;
+}
+/** Stop the request with 403 unless the check passed. */
+function denyUnless($allowed){
+    if (!$allowed) {
+        http_response_code(403);
+        echo 'Unauthorised access';
+        exit();
+    }
+}
+
 /*****************************************
  * Calling function according to the requirement to speed up
  * ****************************************
  */
+$__page = isset($_POST['page']) ? $_POST['page'] : null;
 if(isset($_POST['loginProcess'])) {
     loginlogic();
 }elseif(isset($_POST['registerationProcess'])){
@@ -24,28 +55,37 @@ if(isset($_POST['loginProcess'])) {
 }elseif(isset($_POST['resetPassEmail'])){
     resetPasword();
 }elseif(isset($_POST['changePasswordFirstLogin'])){
-    changePasswordFirstLogin();
+    changePasswordFirstLogin();   // checks the session itself
 }elseif(isset($_POST['clearNewUsers'])){
-    clearNewUsersNotification();
-}else if(isset($_POST['page']) && $_POST['page']=='addNewResource'){
+    clearNewUsersNotification();  // checks for admin itself
+}elseif($__page=='addNewResource'){
+    denyUnless(isAdminUser());
     addNewResource();
-}if(isset($_POST['page']) && $_POST['page']=='updateResource'){
+}elseif($__page=='updateResource'){
+    denyUnless(isAdminUser());
     updateResouce();
-}else if(isset($_POST['page'])&& $_POST['page']=='addNewUser'){
+}elseif($__page=='addNewUser'){
+    denyUnless(isAdminUser());
     addNewUser();
-}else if(isset($_POST['page'])&& $_POST['page']=='updateUser'){
+}elseif($__page=='updateUser'){
+    denyUnless(isAdminUser());
     updateUser();
-}else if(isset($_POST['updateMeetingNew'])){
+}elseif(isset($_POST['updateMeetingNew'])){
+    denyUnless(isAdminUser());
     updateMeetingNew();
-}else if(isset($_POST['date']) && isset($_POST['time']) && isset($_POST['agenda'])  && isset($_POST['counter'])){
+}elseif(isset($_POST['date']) && isset($_POST['time']) && isset($_POST['agenda'])  && isset($_POST['counter'])){
+    denyUnless(isAdminUser());
     addANewMeeting();
 }
 /*-------------------v1.0 changes for calender-------------------------*/
-else if(isset($_POST['page'])&& $_POST['page']=='getCalenderDetails'){
+elseif($__page=='getCalenderDetails'){
+    denyUnless(isLoggedIn());
     getCalenderEvents();
-}else if(isset($_POST['page']) && $_POST['page']=='addANewEvent'){
+}elseif($__page=='addANewEvent'){
+    denyUnless(isAdminUser());
     addNewEvent();
-}else if(isset($_POST['page']) && $_POST['page']=='updateEvent'){
+}elseif($__page=='updateEvent'){
+    denyUnless(isAdminUser());
     updateEvent();
 }
 /*--////////////////---------v1.0 changes for calender-----------------*/
