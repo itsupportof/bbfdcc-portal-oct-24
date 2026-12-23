@@ -730,32 +730,66 @@ your account and change your security password as someone may have guessed it.</
  * 'Confirm Reset Password'
  * ****************************************
  */
+/**
+ * Return the password-reset request for this email and token when the token
+ * matches and is less than 24 hours old, otherwise null. The age check runs in
+ * MySQL so it uses the same clock that stamped the row.
+ */
+function findValidResetRequest($email, $token){
+    global $pdo;
+    $email = trim((string)$email);
+    $token = trim((string)$token);
+    if ($email === '' || $token === '') {
+        return null;
+    }
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM `passreset` WHERE `email` = :email AND `timestamp` >= (NOW() - INTERVAL 1 DAY) ORDER BY `id` DESC LIMIT 1");
+        $stmt->execute(array('email' => $email));
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('findValidResetRequest: ' . $e->getMessage());
+        return null;
+    }
+    if (empty($row) || !hash_equals((string)$row['token'], $token)) {
+        return null;
+    }
+    return $row;
+}
 function resetPasword(){
     global $pdo;
-    $plainPassword = $_POST['Password'];
+    $email = isset($_POST['resetPassEmail']) ? trim($_POST['resetPassEmail']) : '';
+    $token = isset($_POST['resetToken']) ? trim($_POST['resetToken']) : '';
+    // The token must be checked first, before anything else about the account is revealed.
+    $resetRow = findValidResetRequest($email, $token);
+    if ($resetRow === null) {
+        echo "This reset link is invalid or has expired. Please request a new password reset.";
+        return;
+    }
+    $plainPassword = isset($_POST['Password']) ? $_POST['Password'] : '';
     $pwError = validatePassword($plainPassword);
     if ($pwError !== "") { echo $pwError; return; }
-    $query2 = "SELECT * FROM  `user` WHERE email=:email";
-    $stmt2 = $pdo->prepare($query2);
-    $stmt2->bindParam('email', $_POST['resetPassEmail'], PDO::PARAM_STR);
-    $stmt2->execute();
-    $row2   = $stmt2->fetch(PDO::FETCH_ASSOC);
+    try {
+        $stmt2 = $pdo->prepare("SELECT * FROM `user` WHERE `id` = :id AND `email` = :email");
+        $stmt2->execute(array('id' => $resetRow['userid'], 'email' => $email));
+        $row2 = $stmt2->fetch(PDO::FETCH_ASSOC);
+        if (empty($row2)) {
+            echo "This reset link is invalid or has expired. Please request a new password reset.";
+            return;
+        }
+        if (verifyUserPassword($plainPassword, $row2["password"])) {
+            echo "New password cannot be same as old one";
+            return;
+        }
+        $stmt = $pdo->prepare("UPDATE `user` SET `password` = ? WHERE `id` = ?");
+        $stmt->execute([hashPassword($plainPassword), $row2['id']]);
 
-    //var_dump($row2);
-    if(!empty($row2) && verifyUserPassword($plainPassword, $row2["password"])){
-        echo "New password cannot be same as old one";
-    }else {
-        //echo "cool update it";
-        $Password = hashPassword($plainPassword);
-        $sql = "UPDATE user SET password=? WHERE email=?";
-        $stmt= $pdo->prepare($sql);
-        $result = $stmt->execute([$Password,$_POST['resetPassEmail']]);
-
-        $query = "DELETE FROM passreset
-                           WHERE email=?";
-        $stmt = $pdo->prepare($query);
-        $result = $stmt->execute([$_POST['resetPassEmail']]);
+        // Reset links are single-use: remove every outstanding token for this email.
+        $stmt = $pdo->prepare("DELETE FROM `passreset` WHERE `email` = ?");
+        $stmt->execute([$email]);
         echo 'Success: Your password have been reset successfully!';
+    } catch (PDOException $e) {
+        error_log('resetPasword: ' . $e->getMessage());
+        echo "A server error occurred. Please try again later.";
     }
 }
 /*****************************************

@@ -7,21 +7,12 @@ if (isset($_SESSION['currentSession'])) {
  * 'Reset password'
  * ****************************************
  */
-$email = $_GET['email'];
-require 'config.php';
-global $pdo;
-$query3 = "select * from `passreset` where `email`=:username";
-$stmt3 = $pdo->prepare($query3);
-$stmt3->bindParam('username', $email, PDO::PARAM_STR);
-$stmt3->execute();
-$row3 = $stmt3->fetch(PDO::FETCH_ASSOC);
-$count2 = $stmt3->rowCount();
-$currentDate = date("Y-m-d");
-if ($count2 == 0 || $row3['token'] != $_GET['key']) {
-    echo '<h1>URL is expired please try reseting again!</h1>';
-    exit(0);
-} else if ($row3['timestamp'] < $currentDate) {
-    echo '<h1>This link is expired please try reseting again!</h1>';
+$email = isset($_GET['email']) ? trim($_GET['email']) : '';
+$resetKey = isset($_GET['key']) ? trim($_GET['key']) : '';
+require 'lib.php';
+// Links are valid for 24 hours and can be used once (see findValidResetRequest in lib.php).
+if (findValidResetRequest($email, $resetKey) === null) {
+    echo '<h1>This link is invalid or has expired. Please try resetting again!</h1>';
     exit(0);
 }
 ?>
@@ -114,6 +105,7 @@ if ($count2 == 0 || $row3['token'] != $_GET['key']) {
                     //alert(email);
                     var info={
                         resetPassEmail:email,
+                        resetToken: $('#resetToken').val(),
                         Password: password,
                     }
                     //alert(info);
@@ -171,7 +163,8 @@ if ($count2 == 0 || $row3['token'] != $_GET['key']) {
                                     <p class="mb-4">Enter your new password.</p>
                                 </div>
                                 <form id="updationform"  method="post">
-                                    <input type="email" class="form-control form-control-user" id="email" placeholder="" name="email" value="<?php echo $_GET['email'];?>" style="display: none;">
+                                    <input type="email" class="form-control form-control-user" id="email" placeholder="" name="email" value="<?php echo htmlspecialchars($email, ENT_QUOTES, 'UTF-8');?>" style="display: none;">
+                                    <input type="hidden" id="resetToken" name="resetToken" value="<?php echo htmlspecialchars($resetKey, ENT_QUOTES, 'UTF-8');?>">
                                     <div class="card-body">
                                         <div class="form-group row mb-3">
                                             <div class="mb-3">
