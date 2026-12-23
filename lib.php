@@ -1262,16 +1262,15 @@ label{
         for ($i=0; $i <$_POST['counter'] ; $i++) {
             if(isset($_FILES["file".$i]))
             {
+                // Save only a validated PDF under a server-chosen name (see storeUploadedPdf).
+                $stored = storeUploadedPdf("file".$i);
+                if ($stored === null) {
+                    if (isset($_FILES["file".$i]["error"]) && $_FILES["file".$i]["error"] === UPLOAD_ERR_NO_FILE) { continue; }
+                    echo "Error: A meeting file could not be uploaded. Please choose a valid PDF file.";
+                    return;
+                }
                 $titleArry["$i"]=$_POST["resname".$i];
-                $filename="file".$i;
-                $fileNameFinal = basename($_FILES["$filename"]["name"]);
-                $date = new DateTime();
-                $source= $_FILES["$filename"]["tmp_name"];
-                $date = new DateTime();
-                $dest=$target_dir.$date->getTimestamp().'.pdf';
-
-                move_uploaded_file($source, $dest);
-                $fileArray["$i"]= trim($dest,"books/");
+                $fileArray["$i"]= $stored;
             }
         }
         //echo 'no of links are:'.$_POST['linkCounter'] ;
@@ -1524,15 +1523,15 @@ function updateMeetingNew(){
                 if(isset($_FILES['file'.$new]) && $_POST['fileChanged'.$new]==1){
 
                     //echo 'OLD FILE: File Changed and need to be added. <br>';
+                    // Save only a validated PDF under a server-chosen name (see storeUploadedPdf).
+                    $stored = storeUploadedPdf("file".$new);
+                    if ($stored === null) {
+                        if (isset($_FILES["file".$new]["error"]) && $_FILES["file".$new]["error"] === UPLOAD_ERR_NO_FILE) { continue; }
+                        echo "Error: A meeting file could not be uploaded. Please choose a valid PDF file.";
+                        return;
+                    }
                     $titleArry[$currentFileLocation]=$_POST["resname".$new];
-                    $filename="file".$new;
-                    $fileNameFinal = basename($_FILES["$filename"]["name"]);
-                    $date = new DateTime();
-                    $source= $_FILES["$filename"]["tmp_name"];
-                    $date = new DateTime();
-                    $dest=$target_dir.$date->getTimestamp().'.pdf';
-                    move_uploaded_file($source, $dest);
-                    $fileArray[ $currentFileLocation]= trim($dest,"books/");
+                    $fileArray[ $currentFileLocation]= $stored;
                     $currentFileLocation++;
                 }
                 //OLD FILE: Keep old.
@@ -1543,7 +1542,8 @@ function updateMeetingNew(){
                         $currentFileLocation++;
                     }
                 }elseif($_POST['fileChanged'.$new]==0){
-                    if(!empty($_POST['keepResource'.$new])){
+                    // Keep only files that really belong to this meeting, never a path sent by the browser.
+                    if(!empty($_POST['keepResource'.$new]) && is_array($files) && in_array($_POST['keepResource'.$new], $files, true)){
                         //echo $_POST['keepResource'.$new];
                         $fileArray[$currentFileLocation]=$_POST['keepResource'.$new];
                         $titleArry[$currentFileLocation]=$_POST["resname".$new];
@@ -1554,15 +1554,15 @@ function updateMeetingNew(){
                 if(isset($_FILES['file'.$new])){
                     //echo $new;
                     //echo 'New FILE: File Changed and need to be added. <br>';
+                    // Save only a validated PDF under a server-chosen name (see storeUploadedPdf).
+                    $stored = storeUploadedPdf("file".$new);
+                    if ($stored === null) {
+                        if (isset($_FILES["file".$new]["error"]) && $_FILES["file".$new]["error"] === UPLOAD_ERR_NO_FILE) { continue; }
+                        echo "Error: A meeting file could not be uploaded. Please choose a valid PDF file.";
+                        return;
+                    }
                     $titleArry[ $currentFileLocation]=$_POST["resname".$new];
-                    $filename="file".$new;
-                    $fileNameFinal = basename($_FILES["$filename"]["name"]);
-                    $date = new DateTime();
-                    $source= $_FILES["$filename"]["tmp_name"];
-                    $date = new DateTime();
-                    $dest=$target_dir.$date->getTimestamp().$fileNameFinal;
-                    move_uploaded_file($source, $dest);
-                    $fileArray[ $currentFileLocation]= trim($dest,"books/");
+                    $fileArray[ $currentFileLocation]= $stored;
                     $currentFileLocation++;
                 }
             }

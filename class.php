@@ -2414,7 +2414,7 @@ if(isset($_GET['status']) && $_GET['status']=="deleted"){?>
         }
         if($row["type"]=="file"){
             $file=$row["source"];
-            unlink("books/".$file);
+            deleteStoredResourceFile($file);
         }
 
         try {
@@ -3427,9 +3427,7 @@ class Meeting{
             if($countFiles!=0){
                 if($countFiles!=0){
                     for ($j=1; $j <$countFiles+1 ; $j++) {
-                        if (file_exists("books/".$files[$j])){
-                            unlink("books/".$files[$j]);
-                        }
+                        deleteStoredResourceFile($files[$j]);
                     }
                 }
             }
