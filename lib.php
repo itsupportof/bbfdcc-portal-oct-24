@@ -915,6 +915,17 @@ function getAllResources(){
     }
     return $row;
 }
+function getResourceTitleBySource($source){
+    global $pdo;
+    try {
+        $stmt = $pdo->prepare("select `title` from `Resources` where `source` = :source order by `rid` desc limit 1");
+        $stmt->execute(array('source' => $source));
+        $title = $stmt->fetchColumn();
+        return $title === false ? '' : $title;
+    } catch (PDOException $e) {
+        return '';
+    }
+}
 /*****************************************
  * Link Generation
  * ****************************************

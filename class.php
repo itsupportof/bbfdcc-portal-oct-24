@@ -1947,6 +1947,11 @@ class Resources{
                 width: 1200px;
             }
         </style>
+        <?php
+        $resTitle = isset($_GET['res']) ? getResourceTitleBySource(trim($_GET['res'])) : '';
+        if ($resTitle !== '') { ?>
+            <h1 class="h3 mb-4 text-gray-800" style="text-align: center; padding-top: 20px;"><?php echo htmlspecialchars($resTitle, ENT_QUOTES, 'UTF-8'); ?></h1>
+        <?php } ?>
         <p>
         <div class="containerIframe">
             <iframe class="responsive-iframe" style="" src="books/index.php?location=<?php echo trim($_GET['res'])?>&amp;res=bbfdcc" seamless="seamless" scrolling="no" frameborder="0" allowtransparency="true" allowfullscreen="true"></iframe>
