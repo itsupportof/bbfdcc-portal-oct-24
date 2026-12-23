@@ -572,26 +572,34 @@ function loginlogic() {
  */
 function registerationlogic(){
     global  $pdo;
-    $FirstName= $_POST['FirstName'];
-    $LastName = $_POST['LastName'];
-    $Email = $_POST['Email'];
-    $Password= $_POST['Password'];
+    $FirstName= isset($_POST['FirstName']) ? trim($_POST['FirstName']) : '';
+    $LastName = isset($_POST['LastName']) ? trim($_POST['LastName']) : '';
+    $Email = isset($_POST['Email']) ? trim($_POST['Email']) : '';
+    $Password= isset($_POST['Password']) ? $_POST['Password'] : '';
+    // Public sign-up may only request an Educator/Assistant (2) or Parent (3) account.
+    // Admin accounts are created only by an admin through addNewUser().
+    $role = isset($_POST['Role']) ? (string)$_POST['Role'] : '';
+    if ($role !== '2' && $role !== '3') {
+        echo "Error: Please select a valid account type.";
+        return;
+    }
+    if ($FirstName === '' || $LastName === '' || !filter_var($Email, FILTER_VALIDATE_EMAIL)) {
+        echo "Error: Please enter your name and a valid email address.";
+        return;
+    }
     $pwError = validatePassword($Password);
     if ($pwError !== "") { echo "Error: " . $pwError; return; }
-    $verified=0;
     $Password=hashPassword($Password);
-    $role=$_POST['role'];
-    //var_dump($_POST);
-    //exit(0);
-    if(isset($_POST['Page'])){
-        $verified=1;
+    // Every self-registered account starts unapproved and waits in Pending Users.
+    $verified=0;
+    try {
         $query = "select * from `user` where `email`=:username";
         $stmt = $pdo->prepare($query);
         $stmt->bindParam('username', $Email, PDO::PARAM_STR);
         $stmt->execute();
         $count = $stmt->rowCount();
-        if ($count!=1) {
-            $query  = "INSERT INTO `user` ( `first name`, `last name`, `email`, `password`, `role`, `verified`,`newuser`) VALUES (:firstname, :lastname, :email, :password, :role, :verified,0)";
+        if ($count==0) {
+            $query  = "INSERT INTO `user` ( `first name`, `last name`, `email`, `password`, `role`, `verified`,`newuser`) VALUES (:firstname, :lastname, :email, :password, :role, :verified,1)";
             $stmt = $pdo->prepare($query);
             $stmt->bindParam('firstname', $FirstName, PDO::PARAM_STR);
             $stmt->bindParam('lastname', $LastName, PDO::PARAM_STR);
@@ -600,42 +608,14 @@ function registerationlogic(){
             $stmt->bindParam('role', $role, PDO::PARAM_STR);
             $stmt->bindParam('verified', $verified, PDO::PARAM_STR);
             $stmt->execute();
-            echo 'Success: User Added Successfully!';
-        }else{
-            echo 'Error: Email Already Registered!';
-        }
-    }else{
-        //echo "I came here";
-        $query = "select * from `user` where `email`=:username";
-        $stmt = $pdo->prepare($query);
-        $stmt->bindParam('username', $Email, PDO::PARAM_STR);
-        $stmt->execute();
-        $count = $stmt->rowCount();
-        
-        if ($count==0) {
-            // echo "value is:".$role;
-            // print_r($_POST);
-            // ini_set('display_errors', 1);
-            // ini_set('display_startup_errors', 1);
-            // error_reporting(E_ALL);
-            // exit(0);
-            /***Insert Query***/
-            $query  = "INSERT INTO `user` ( `first name`, `last name`, `email`, `password`, `role`, `verified`,`newuser`) VALUES (:firstname, :lastname, :email, :password, :role, :verified,1)";
-            $stmt = $pdo->prepare($query);
-            $stmt->bindParam('firstname', $FirstName, PDO::PARAM_STR);
-            $stmt->bindParam('lastname', $LastName, PDO::PARAM_STR);
-            $stmt->bindParam('email', $Email, PDO::PARAM_STR);
-            $stmt->bindParam('password', $Password, PDO::PARAM_STR);
-            $stmt->bindParam('role', $_POST['Role'], PDO::PARAM_STR);
-            $stmt->bindParam('verified', $verified, PDO::PARAM_STR);
-            $stmt->execute();
             echo 'Success: Contact office to approve your request!';
         }else{
             echo 'Error: Email Already Registered!';
         }
+    } catch (PDOException $e) {
+        error_log('registerationlogic: ' . $e->getMessage());
+        echo "Error: A server error occurred. Please try again later.";
     }
-
-    
 }
 /*****************************************
  * 'Forgot password'
