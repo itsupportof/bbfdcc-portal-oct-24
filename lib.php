@@ -1051,6 +1051,53 @@ function fileGeneration($title,$version,$source,$category){
  * 'Add New Resource'
  * ****************************************
  */
+/**
+ * Save an uploaded resource file as a PDF under a server-chosen name.
+ * Returns the stored path relative to books/ (e.g. "resources/1797994711.pdf"),
+ * or null when the upload failed or the file is not a real PDF.
+ * The original file name is never used, so nothing but .pdf can be written.
+ */
+function storeUploadedPdf($field){
+    if (!isset($_FILES[$field]) || !is_array($_FILES[$field])
+        || $_FILES[$field]['error'] !== UPLOAD_ERR_OK
+        || !is_uploaded_file($_FILES[$field]['tmp_name'])) {
+        return null;
+    }
+    $tmp = $_FILES[$field]['tmp_name'];
+    // A real PDF starts with "%PDF-"; also check the detected type when fileinfo is available.
+    $fh = fopen($tmp, 'rb');
+    $magic = $fh ? fread($fh, 5) : '';
+    if ($fh) { fclose($fh); }
+    if ($magic !== '%PDF-') {
+        return null;
+    }
+    if (function_exists('finfo_open')) {
+        $fi = finfo_open(FILEINFO_MIME_TYPE);
+        $mime = $fi ? finfo_file($fi, $tmp) : '';
+        if ($fi) { finfo_close($fi); }
+        if ($mime !== '' && $mime !== 'application/pdf') {
+            return null;
+        }
+    }
+    $dir = __DIR__ . '/books/resources/';
+    $name = time() . '.pdf';
+    while (file_exists($dir . $name)) {
+        $name = time() . '_' . bin2hex(random_bytes(3)) . '.pdf';
+    }
+    if (!move_uploaded_file($tmp, $dir . $name)) {
+        return null;
+    }
+    return 'resources/' . $name;
+}
+/** Delete a stored resource file, but only if it really is inside books/resources/. */
+function deleteStoredResourceFile($source){
+    $base = realpath(__DIR__ . '/books/resources');
+    $path = realpath(__DIR__ . '/books/' . $source);
+    if ($base !== false && $path !== false && is_file($path)
+        && strpos($path, $base . DIRECTORY_SEPARATOR) === 0) {
+        unlink($path);
+    }
+}
 function addNewResource(){
     global $pdo;
     $category= $_POST ["category"];
@@ -1060,13 +1107,11 @@ function addNewResource(){
         $title=$_POST['resTitle'];
         $version= $_POST['version'];
         $type="file";
-        $target_dir = "books/resources/";
-        $fileNameFinal = basename($_FILES['resource']["name"]);
-        $sourceA= $_FILES['resource']["tmp_name"];
-        $date = new DateTime();
-        $dest=$target_dir.$date->getTimestamp().'.pdf';
-        move_uploaded_file($sourceA, $dest);
-        $source= trim($dest,"books/");
+        $source = storeUploadedPdf('resource');
+        if ($source === null) {
+            echo "Error: The file could not be uploaded. Please choose a valid PDF file.";
+            return;
+        }
     }else{
         $title=$_POST['resTitle'];
         $version= "N/A";
@@ -1105,20 +1150,30 @@ function updateResouce(){
     $version= $_POST['version'];
     $type="file";
     $role= $_POST['addResourceRole'];
-    $mystring='resources/';
-    if($_POST["fileChanged"]==1){
-        unlink("books/".$_POST["keepResource"]);
-        $target_dir = "books/resources/";
-        $fileNameFinal = basename($_FILES['resource']["name"]);
-        $sourceA= $_FILES['resource']["tmp_name"];
-        $date = new DateTime();
-        $dest=$target_dir.$date->getTimestamp().$fileNameFinal;
-        move_uploaded_file($sourceA, $dest);
-        $source= trim($dest,"books/");
-    }else{
-        $source=$_POST["keepResource"];
+    // Use the stored path from the database, never a path sent by the browser.
+    $current = null;
+    try {
+        $stmt = $pdo->prepare("SELECT `source` FROM `Resources` WHERE `rid` = :id");
+        $stmt->execute(array('id' => $id));
+        $current = $stmt->fetchColumn();
+    } catch (PDOException $e) {
+        error_log('updateResouce: ' . $e->getMessage());
     }
-    include('config.php');
+    if ($current === false || $current === null) {
+        echo "Error: Resource not found.";
+        return;
+    }
+    if(isset($_POST["fileChanged"]) && $_POST["fileChanged"]==1){
+        $source = storeUploadedPdf('resource');
+        if ($source === null) {
+            echo "Error: The file could not be uploaded. Please choose a valid PDF file.";
+            return;
+        }
+        // Remove the old file only after the new one is safely stored.
+        deleteStoredResourceFile($current);
+    }else{
+        $source=$current;
+    }
     try {
         if($_POST["category"]!="nothing"){
             $category=$_POST["category"];
